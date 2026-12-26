@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lanbeam"
+version = "0.1.0"
+description = "Token-protected LAN file sharing from your browser — zero dependencies. 局域网文件快传。"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "manwcismo" }]
+keywords = ["lan", "file-sharing", "http", "upload", "download"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Internet :: File Transfer Protocol (FTP)",
+]
+
+[project.scripts]
+lanbeam = "lanbeam.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/manwcismo/lanbeam"
+
+[tool.setuptools.packages.find]
+include = ["lanbeam*"]

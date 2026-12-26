@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LanBeam — 局域网文件快传 / LAN file sharing</title>
+<meta name="description" content="LanBeam: share a folder over your LAN with one command. Zero dependencies, token-protected, resumable downloads. 局域网文件快传，零依赖，令牌保护，支持断点续传。">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,"PingFang SC",
+    "Microsoft YaHei",sans-serif;background:#0f172a;color:#e2e8f0;line-height:1.65}
+  .wrap{max-width:980px;margin:0 auto;padding:40px 20px 64px}
+  h1{font-size:40px;margin:0 0 6px}
+  .tagline{color:#94a3b8;font-size:18px;margin:0 0 28px}
+  h2{font-size:22px;margin:36px 0 10px}
+  code{background:#1e293b;border:1px solid #334155;border-radius:6px;
+    padding:1px 7px;font-size:.92em}
+  pre{background:#020617;border:1px solid #334155;border-radius:12px;
+    padding:16px 18px;overflow-x:auto}
+  pre code{background:none;border:none;padding:0}
+  .cols{display:flex;gap:36px;flex-wrap:wrap;align-items:flex-start}
+  .cols>.text{flex:1 1 420px;min-width:280px}
+  ul{padding-left:20px}
+  li{margin:6px 0}
+  .note{border-left:3px solid #0284c7;background:#1e293b;border-radius:0 10px 10px 0;
+    padding:10px 16px;color:#cbd5e1}
+  footer{margin-top:48px;color:#64748b;font-size:13px}
+  a{color:#38bdf8;text-decoration:none}
+
+  /* Static phone mockup of the LanBeam web UI (no JS, no CDN) */
+  .phone{flex:none;width:300px;margin:0 auto;background:#020617;
+    border:2px solid #334155;border-radius:36px;padding:14px 12px 20px;
+    box-shadow:0 18px 50px rgba(0,0,0,.5)}
+  .notch{width:110px;height:5px;border-radius:3px;background:#334155;
+    margin:0 auto 14px}
+  .screen{background:#0f172a;border-radius:22px;padding:16px 14px 18px;min-height:480px}
+  .screen h3{margin:4px 0 2px;font-size:19px}
+  .screen .sub{color:#94a3b8;font-size:12px;margin:0 0 14px}
+  .badge{display:inline-block;background:#334155;border-radius:999px;
+    padding:1px 9px;font-size:11px;color:#cbd5e1}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:14px;
+    padding:12px 14px;margin-bottom:12px}
+  .row{display:flex;align-items:center;gap:9px;padding:9px 2px;
+    border-bottom:1px solid #334155;font-size:14px}
+  .row:last-child{border-bottom:none}
+  .row .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row .meta{color:#94a3b8;font-size:11px;flex:none}
+  .filebox{border:1px dashed #475569;border-radius:10px;padding:12px;
+    text-align:center;color:#94a3b8;font-size:13px;margin:8px 0}
+  .btn{background:#0284c7;color:#fff;border-radius:10px;padding:10px;
+    text-align:center;font-size:15px}
+  .caption{text-align:center;color:#64748b;font-size:12px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📡 LanBeam</h1>
+  <p class="tagline">一条命令把文件夹共享到局域网，手机浏览器打开就能传文件。<br>
+  Share a folder over your LAN with one command — phone browser in, files out.</p>
+
+  <div class="cols">
+    <div class="text">
+      <h2>快速开始 / Quick start</h2>
+      <pre><code>python -m lanbeam ~/Downloads
+# 或 / or:  pip install .  &amp;&amp;  lanbeam ~/Downloads</code></pre>
+      <p>终端会打印带令牌的链接，手机连同一 Wi-Fi 后用浏览器打开：</p>
+      <pre><code>http://192.168.1.23:8765/t/&lt;token&gt;/</code></pre>
+
+      <h2>功能 / Features</h2>
+      <ul>
+        <li><strong>令牌链接</strong>：无正确令牌一律 404，服务存在都不暴露</li>
+        <li><strong>浏览 / 下载 / 上传</strong>：手机浏览器即可，无需装 App</li>
+        <li><strong>断点续传</strong>：HTTP Range，206 / Content-Range / 416</li>
+        <li><strong>大文件流式上传</strong>：手工 multipart 解析，边收边写盘</li>
+        <li><strong>安全</strong>：文件名净化、重名自动改名、路径穿越与符号链接逃逸全拒绝</li>
+        <li><strong>零依赖</strong>：Python 3.10+ 标准库 only，MIT 许可证</li>
+      </ul>
+
+      <h2>常用参数 / Options</h2>
+      <pre><code>lanbeam ~/Photos --readonly          # 只读，禁上传
+lanbeam . --port 9000 --token movie-night
+lanbeam ~/inbox --max-upload-mb 100  # 上传上限</code></pre>
+
+      <p class="note">关于二维码：LanBeam 不内置 QR 编码器（纯 Python 实现
+      纠错与掩码既庞大又易错），改用文本链接兜底——在手机浏览器输入一次，
+      或粘到与手机同步的聊天/笔记软件里打开即可。需要二维码时，把链接
+      交给任意你信任的二维码工具生成。
+      <br>No built-in QR encoder by design; the printed text link is the
+      fallback.</p>
+    </div>
+
+    <div>
+      <div class="phone" role="img"
+           aria-label="LanBeam 手机端界面预览（静态模拟）：文件列表与上传框">
+        <div class="notch"></div>
+        <div class="screen">
+          <h3>📡 LanBeam</h3>
+          <p class="sub">/ <span class="badge">可上传 / upload enabled</span></p>
+          <div class="card">
+            <strong>上传文件 / Upload</strong>
+            <div class="filebox">选择文件（可多选）<br>Choose files</div>
+            <div class="btn">上传 / Upload</div>
+          </div>
+          <div class="card">
+            <div class="row"><span>📁</span><span class="name">照片备份</span></div>
+            <div class="row"><span>📄</span><span class="name">movie.mp4</span>
+              <span class="meta">1.4 GB · 12-26 09:41</span></div>
+            <div class="row"><span>📄</span><span class="name">季度报告.pdf</span>
+              <span class="meta">2.3 MB · 12-25 18:02</span></div>
+            <div class="row"><span>📄</span><span class="name">notes.txt</span>
+              <span class="meta">4.1 KB · 12-24 21:17</span></div>
+            <div class="row"><span>📄</span><span class="name">backup.zip</span>
+              <span class="meta">860 MB · 12-20 03:30</span></div>
+          </div>
+        </div>
+      </div>
+      <p class="caption">手机端界面预览（静态模拟）/ Mobile UI preview (static mock)</p>
+    </div>
+  </div>
+
+  <h2>安全提醒 / Security</h2>
+  <p>链接里的令牌就是密码：拿到链接的人能浏览、下载（非只读时还能上传）。
+  不要公开发布，用完 Ctrl+C 停掉。局域网走明文 HTTP，只适合可信的家庭网络，
+  不要做端口转发暴露到公网。
+  The token in the URL is the password — treat the link like one, and
+  don't port-forward LanBeam to the internet.</p>
+
+  <footer>LanBeam · MIT © manwcismo · Python 3.10+ · zero dependencies</footer>
+</div>
+</body>
+</html>
