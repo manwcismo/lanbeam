@@ -83,6 +83,13 @@ def sanitize_filename(name: str) -> str:
     name = name.strip().strip(".").strip()
     if name in ("", ".", ".."):
         return ""
+    # Windows reserved device names (CON, PRN, AUX, NUL, COM1-9, LPT1-9)
+    # cannot be created as files there, with or without an extension.
+    stem = name.partition(".")[0].strip().upper()
+    if stem in ("CON", "PRN", "AUX", "NUL") or re.fullmatch(
+        r"(COM|LPT)[1-9]", stem
+    ):
+        name = "_" + name
     # Cap at 200 bytes of UTF-8, preserving the extension where possible.
     encoded = name.encode("utf-8")
     if len(encoded) > 200:
@@ -109,6 +116,18 @@ def resolve_inside(root: Path, rel: str) -> Path:
     if candidate != root and root not in candidate.parents:
         raise PermissionError(rel)
     return candidate
+
+
+def clean_rel_dir(rel_dir: str) -> str:
+    """Normalise a user-supplied directory parameter.
+
+    ``""``, ``"/"`` and ``"."`` all mean the shared root; redundant
+    separators and ``.`` components are dropped so entry paths stay
+    clean. ``..`` components are kept so :func:`resolve_inside` can
+    reject them.
+    """
+    parts = [p for p in rel_dir.replace("\\", "/").split("/") if p not in ("", ".")]
+    return "/".join(parts)
 
 
 def human_size(size: int) -> str:
@@ -145,15 +164,21 @@ def parse_range(header: str | None, size: int) -> tuple[int, int] | None:
     first, last = match.group(1), match.group(2)
     if size == 0:
         raise RangeNotSatisfiable(header)
+
+    def capped(digits: str) -> int:
+        # A Range bound with thousands of digits is simply "huge";
+        # int() would raise ValueError past Python's digit limit.
+        return int(digits) if len(digits) <= 18 else 10**18
+
     if first == "":  # suffix range: last N bytes
-        count = int(last)
+        count = capped(last)
         if count == 0:
             raise RangeNotSatisfiable(header)
         return (max(0, size - count), size - 1)
-    start = int(first)
+    start = capped(first)
     if start >= size:
         raise RangeNotSatisfiable(header)
-    end = size - 1 if last == "" else min(int(last), size - 1)
+    end = size - 1 if last == "" else min(capped(last), size - 1)
     if end < start:
         raise RangeNotSatisfiable(header)
     return (start, end)
@@ -365,6 +390,10 @@ class LanBeamServer(ThreadingHTTPServer):
         super().__init__(address, _make_handler(config))
 
 
+class _LanBeamServerV6(LanBeamServer):
+    address_family = socket.AF_INET6
+
+
 def create_server(
     directory: str | Path,
     host: str = "0.0.0.0",
@@ -377,6 +406,10 @@ def create_server(
     root = Path(directory).expanduser().resolve()
     if not root.is_dir():
         raise ValueError(f"shared directory does not exist: {root}")
+    if not 0 <= port <= 65535:
+        raise ValueError("port must be between 0 and 65535")
+    if max_upload_bytes <= 0:
+        raise ValueError("max_upload_bytes must be positive")
     config = ServerConfig(
         root=root,
         token=validate_token(token) if token else generate_token(),
@@ -384,7 +417,8 @@ def create_server(
         max_upload_bytes=max_upload_bytes,
         quiet=quiet,
     )
-    return LanBeamServer((host, port), config)
+    server_cls = _LanBeamServerV6 if ":" in host else LanBeamServer
+    return server_cls((host, port), config)
 
 
 def _make_handler(config: ServerConfig):
@@ -440,7 +474,13 @@ def _make_handler(config: ServerConfig):
             if (
                 len(segments) < 2
                 or segments[0] != "t"
-                or not hmac.compare_digest(segments[1], config.token)
+                # Compare as bytes: compare_digest rejects non-ASCII str,
+                # and a junk token must be a plain 404, not a dropped
+                # connection.
+                or not hmac.compare_digest(
+                    segments[1].encode("utf-8", "replace"),
+                    config.token.encode("ascii"),
+                )
             ):
                 return None
             return segments[2:], parse_qs(split.query)
@@ -468,6 +508,7 @@ def _make_handler(config: ServerConfig):
                 self._error(404, "Not found / 未找到", head_only)
 
         def _entries(self, rel_dir: str):
+            rel_dir = clean_rel_dir(rel_dir)
             directory = resolve_inside(config.root, rel_dir)
             if not directory.is_dir():
                 raise FileNotFoundError(rel_dir)
@@ -476,6 +517,16 @@ def _make_handler(config: ServerConfig):
                 for entry in it:
                     if entry.name.startswith(TEMP_PREFIX):
                         continue
+                    if entry.is_symlink():
+                        # Never list a symlink that escapes the shared
+                        # root (or is broken): its target's size/mtime
+                        # would leak, and opening it is rejected anyway.
+                        target = Path(entry.path).resolve()
+                        if target != config.root and (
+                            config.root not in target.parents
+                            or not target.exists()
+                        ):
+                            continue
                     try:
                         is_dir = entry.is_dir(follow_symlinks=True)
                         stat = entry.stat(follow_symlinks=True)
@@ -496,6 +547,7 @@ def _make_handler(config: ServerConfig):
             return directory, entries
 
         def _list_json(self, rel_dir: str, head_only: bool):
+            rel_dir = clean_rel_dir(rel_dir)
             try:
                 _, entries = self._entries(rel_dir)
             except PermissionError:
@@ -512,7 +564,7 @@ def _make_handler(config: ServerConfig):
                        head_only=head_only)
 
         def _list_page(self, rel_dir: str, head_only: bool):
-            rel_dir = rel_dir.strip("/")
+            rel_dir = clean_rel_dir(rel_dir)
             try:
                 _, entries = self._entries(rel_dir)
             except PermissionError:
@@ -587,10 +639,22 @@ def _make_handler(config: ServerConfig):
             if not path.is_file():
                 self._error(404, "Not found / 未找到", head_only)
                 return
-            size = path.stat().st_size
+            # Open before sending headers so a file that vanished or
+            # became unreadable after the check is a clean error,
+            # not a truncated response.
+            try:
+                fh = open(path, "rb")
+            except PermissionError:
+                self._error(403, "Forbidden / 禁止访问", head_only)
+                return
+            except OSError:
+                self._error(404, "Not found / 未找到", head_only)
+                return
+            size = os.fstat(fh.fileno()).st_size
             try:
                 byte_range = parse_range(self.headers.get("Range"), size)
             except RangeNotSatisfiable:
+                fh.close()
                 self._send(
                     416,
                     b"Range not satisfiable",
@@ -625,9 +689,10 @@ def _make_handler(config: ServerConfig):
                 self.send_header(key, value)
             self.end_headers()
             if head_only or length == 0:
+                fh.close()
                 return
             remaining = length
-            with open(path, "rb") as fh:
+            with fh:
                 fh.seek(start)
                 while remaining > 0:
                     chunk = fh.read(min(_CHUNK, remaining))
@@ -668,6 +733,10 @@ def _make_handler(config: ServerConfig):
             try:
                 content_length = int(length_header)
             except ValueError:
+                self.close_connection = True
+                self._error(400, "Bad Content-Length")
+                return
+            if content_length < 0:
                 self.close_connection = True
                 self._error(400, "Bad Content-Length")
                 return
@@ -732,7 +801,7 @@ def _make_handler(config: ServerConfig):
                 self._error(400, "No file received / 没有收到文件")
                 return
 
-            rel_dir = fields.get("dir", "").strip("/")
+            rel_dir = clean_rel_dir(fields.get("dir", ""))
             try:
                 dest_dir = resolve_inside(config.root, rel_dir)
             except PermissionError:
@@ -747,12 +816,25 @@ def _make_handler(config: ServerConfig):
                 return
 
             uploaded = []
-            for safe_name, tmp, size in pending:
-                destination = _unique_destination(dest_dir, safe_name)
-                os.replace(tmp, destination)
-                rel = destination.relative_to(config.root).as_posix()
-                uploaded.append({"name": destination.name, "path": rel,
-                                 "size": size})
+            try:
+                for safe_name, tmp, size in pending:
+                    destination = _unique_destination(dest_dir, safe_name)
+                    os.replace(tmp, destination)
+                    rel = destination.relative_to(config.root).as_posix()
+                    uploaded.append({"name": destination.name, "path": rel,
+                                     "size": size})
+            except OSError as exc:
+                # Clean up temp files that never landed; files already
+                # moved stay moved and are named in the error page.
+                for _, tmp, _ in pending[len(uploaded):]:
+                    tmp.unlink(missing_ok=True)
+                done = ", ".join(u["path"] for u in uploaded) or "none"
+                self._error(
+                    500,
+                    f"Upload failed / 上传失败: {exc} "
+                    f"(already saved / 已保存: {done})",
+                )
+                return
 
             wants_json = (
                 query.get("format", [""])[0] == "json"

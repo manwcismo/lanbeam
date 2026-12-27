@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
-from lanbeam.cli import build_parser
+from lanbeam.cli import build_parser, main as cli_main
 from lanbeam.server import (
     RangeNotSatisfiable,
     create_server,
@@ -111,6 +111,15 @@ class TestTokenGate(ServerTestCase):
         self.assertEqual(status, 404)
         self.assertNotIn(b"hello.txt", body)
 
+    def test_non_ascii_token_is_plain_404(self):
+        # Regression: hmac.compare_digest on str raises TypeError for
+        # non-ASCII, which used to drop the connection with no reply.
+        status, _, body = self.srv.request(
+            "GET", "/t/%E4%B8%AD%E6%96%87/"
+        )
+        self.assertEqual(status, 404)
+        self.assertNotIn(b"hello.txt", body)
+
     def test_wrong_token_cannot_download_or_upload(self):
         status, _, _ = self.srv.request("GET", "/t/nope/files/hello.txt")
         self.assertEqual(status, 404)
@@ -141,6 +150,30 @@ class TestListing(ServerTestCase):
         names = {e["name"] for e in payload["entries"]}
         self.assertEqual(names, {"hello.txt", "data.bin", "sub"})
         self.assertFalse(payload["readonly"])
+
+
+    def test_list_json_dir_normalised(self):
+        for query in ("", "?dir=/", "?dir=.", "?dir=./"):
+            status, _, body = self.srv.request(
+                "GET", f"/t/{TOKEN}/api/files{query}"
+            )
+            self.assertEqual(status, 200, query)
+            data = json.loads(body)
+            self.assertEqual(data["dir"], "")
+            self.assertIn("hello.txt", [e["path"] for e in data["entries"]])
+
+    def test_escaping_symlink_not_listed(self):
+        link = self.root / "link-secret.txt"
+        try:
+            link.symlink_to(self.secret)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        status, _, body = self.srv.request(
+            "GET", f"/t/{TOKEN}/api/files"
+        )
+        self.assertEqual(status, 200)
+        names = [e["name"] for e in json.loads(body)["entries"]]
+        self.assertNotIn("link-secret.txt", names)
 
 
 class TestDownload(ServerTestCase):
@@ -337,6 +370,11 @@ class TestUnits(unittest.TestCase):
         self.assertEqual(sanitize_filename(""), "")
         self.assertEqual(sanitize_filename('a<b>:"|?*.txt'), "a_b______.txt")
         self.assertEqual(sanitize_filename("正常 文件.txt"), "正常 文件.txt")
+        # Windows reserved device names get a safe prefix.
+        self.assertEqual(sanitize_filename("CON.txt"), "_CON.txt")
+        self.assertEqual(sanitize_filename("nul"), "_nul")
+        self.assertEqual(sanitize_filename("COM1.log"), "_COM1.log")
+        self.assertEqual(sanitize_filename("console.txt"), "console.txt")
 
     def test_parse_range(self):
         self.assertIsNone(parse_range(None, 100))
@@ -348,6 +386,10 @@ class TestUnits(unittest.TestCase):
             parse_range("bytes=100-", 100)
         with self.assertRaises(RangeNotSatisfiable):
             parse_range("bytes=50-40", 100)
+        # Bounds with thousands of digits must not raise ValueError.
+        self.assertEqual(parse_range("bytes=-" + "9" * 5000, 100), (0, 99))
+        with self.assertRaises(RangeNotSatisfiable):
+            parse_range("bytes=" + "9" * 5000 + "-", 100)
 
     def test_cli_defaults_and_flags(self):
         args = build_parser().parse_args(["/tmp/share"])
@@ -363,6 +405,32 @@ class TestUnits(unittest.TestCase):
             (args.port, args.host, args.token, args.readonly),
             (9000, "127.0.0.1", "abc-123", True),
         )
+
+    def test_cli_rejects_non_finite_max_upload(self):
+        with TemporaryDirectory() as tmp:
+            for value in ("inf", "nan", "0", "-1", "0.0000000001"):
+                self.assertEqual(
+                    cli_main(["--max-upload-mb", value, tmp]), 2, value
+                )
+
+    def test_create_server_validates_limits(self):
+        with TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                create_server(tmp, host="127.0.0.1", port=70000)
+            with self.assertRaises(ValueError):
+                create_server(tmp, host="127.0.0.1", port=0,
+                              max_upload_bytes=0)
+
+    def test_ipv6_host_binds(self):
+        with TemporaryDirectory() as tmp:
+            try:
+                server = create_server(tmp, host="::1", port=0, quiet=True)
+            except OSError:
+                self.skipTest("IPv6 unavailable")
+            try:
+                self.assertGreater(server.server_address[1], 0)
+            finally:
+                server.server_close()
 
     def test_invalid_token_rejected(self):
         with TemporaryDirectory() as tmp:

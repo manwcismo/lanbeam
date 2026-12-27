@@ -8,6 +8,8 @@ Zero third-party dependencies: Python 3.10+ standard library only.
 
 [English](#english) · [中文](#中文)
 
+**Live demo / 在线演示:** https://manwcismo.github.io/lanbeam/
+
 ---
 
 ## English
@@ -15,7 +17,10 @@ Zero third-party dependencies: Python 3.10+ standard library only.
 ### Quick start
 
 ```bash
-# from a checkout, no install needed:
+git clone https://github.com/manwcismo/lanbeam.git
+cd lanbeam
+
+# from the checkout, no install needed:
 python -m lanbeam ~/Downloads
 
 # or install it:
@@ -30,6 +35,8 @@ LanBeam prints a token-protected link, for example:
 Open on your phone (same Wi-Fi) / 手机连同一 Wi-Fi 后打开:
   http://127.0.0.1:8765/t/<token>/
   http://192.168.1.23:8765/t/<token>/
+Anyone with the link can access it — treat it like a password.
+拿到链接的人都能访问，请当密码保管。按 Ctrl+C 停止。
 ```
 
 Open the LAN link in your phone browser (same Wi-Fi). You can browse the
@@ -60,10 +67,12 @@ no cloud.
   incrementally, never loaded into memory. Multiple files per upload,
   upload into the subfolder you're viewing.
 - **Safe filenames** — uploaded names are reduced to a sanitized
-  basename (`../../evil.txt` becomes `evil.txt`); name collisions are
+  basename (`../../evil.txt` becomes `evil.txt`), Windows reserved
+  names get a `_` prefix (`CON.txt` → `_CON.txt`); name collisions are
   renamed (`hello (1).txt`), never overwritten.
 - **Path-traversal protection** — `..`, URL-encoded traversal, and
-  symlinks pointing outside the shared folder are all rejected.
+  symlinks pointing outside the shared folder are all rejected;
+  escaping symlinks are not even shown in listings.
 - **Read-only mode & size cap** — `--readonly` disables uploads;
   `--max-upload-mb` caps the upload request size (default 2048 MiB).
 - **Auto LAN detection** — prints both the localhost and the detected
@@ -73,18 +82,19 @@ no cloud.
 
 ```
 lanbeam [DIRECTORY] [--host HOST] [--port PORT] [--token TOKEN]
-        [--readonly] [--max-upload-mb MB] [--quiet]
+        [--readonly] [--max-upload-mb MB] [--quiet] [--version]
 ```
 
 | Option | Default | Meaning |
 |---|---|---|
 | `DIRECTORY` | `.` | folder to share |
-| `--host` | `0.0.0.0` | bind address (all interfaces) |
+| `--host` | `0.0.0.0` | bind address (all interfaces; IPv6 like `::1` works too) |
 | `--port` | `8765` | listen port (`0` = pick a free port) |
 | `--token` | random | fixed token (4–128 chars: letters, digits, `-`, `_`) |
 | `--readonly` | off | disable uploads |
 | `--max-upload-mb` | `2048` | max upload request size in MiB |
 | `--quiet` | off | don't log requests |
+| `--version` | — | print version and exit |
 
 Examples:
 
@@ -140,6 +150,9 @@ MIT © manwcismo — see [LICENSE](LICENSE).
 ### 快速开始
 
 ```bash
+git clone https://github.com/manwcismo/lanbeam.git
+cd lanbeam
+
 # 在源码目录里直接跑，无需安装：
 python -m lanbeam ~/Downloads
 
@@ -155,6 +168,8 @@ LanBeam 会打印一个带令牌的访问链接，例如：
 Open on your phone (same Wi-Fi) / 手机连同一 Wi-Fi 后打开:
   http://127.0.0.1:8765/t/<token>/
   http://192.168.1.23:8765/t/<token>/
+Anyone with the link can access it — treat it like a password.
+拿到链接的人都能访问，请当密码保管。按 Ctrl+C 停止。
 ```
 
 手机连上同一个 Wi-Fi，用浏览器打开局域网那条链接，就能浏览共享目录、
@@ -178,10 +193,11 @@ Open on your phone (same Wi-Fi) / 手机连同一 Wi-Fi 后打开:
   `cgi` 模块）；大文件边收边写盘，不占内存。支持一次选多个文件，
   可上传到当前正在浏览的子目录。
 - **文件名净化**——上传文件名只保留净化后的纯文件名
-  （`../../evil.txt` 变成 `evil.txt`）；重名自动改名
+  （`../../evil.txt` 变成 `evil.txt`），Windows 保留名加 `_` 前缀
+  （`CON.txt` → `_CON.txt`）；重名自动改名
   （`hello (1).txt`），绝不覆盖原文件。
 - **路径穿越防护**——`..`、URL 编码穿越、指向共享目录外的符号链接
-  全部拒绝。
+  全部拒绝，逃逸的符号链接连列表里都不会出现。
 - **只读模式与大小上限**——`--readonly` 禁止上传；
   `--max-upload-mb` 限制上传请求大小（默认 2048 MiB）。
 - **自动探测局域网 IP**——同时打印本机链接和局域网链接。
@@ -196,12 +212,13 @@ lanbeam [目录] [--host 主机] [--port 端口] [--token 令牌]
 | 参数 | 默认值 | 说明 |
 |---|---|---|
 | `目录` | `.` | 要共享的文件夹 |
-| `--host` | `0.0.0.0` | 绑定地址（所有网卡） |
+| `--host` | `0.0.0.0` | 绑定地址（所有网卡；也支持 `::1` 等 IPv6） |
 | `--port` | `8765` | 监听端口（`0` = 自动挑空闲端口） |
 | `--token` | 随机 | 固定令牌（4–128 位：字母、数字、`-`、`_`） |
 | `--readonly` | 关 | 只读模式，禁止上传 |
 | `--max-upload-mb` | `2048` | 上传请求大小上限（MiB） |
 | `--quiet` | 关 | 不打印请求日志 |
+| `--version` | — | 打印版本并退出 |
 
 示例：
 

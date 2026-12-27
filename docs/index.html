@@ -79,7 +79,11 @@
       <h2>常用参数 / Options</h2>
       <pre><code>lanbeam ~/Photos --readonly          # 只读，禁上传
 lanbeam . --port 9000 --token movie-night
-lanbeam ~/inbox --max-upload-mb 100  # 上传上限</code></pre>
+lanbeam ~/inbox --max-upload-mb 100  # 上传上限
+lanbeam . --host 127.0.0.1           # 只绑本机（也支持 ::1 等 IPv6）
+lanbeam --version</code></pre>
+      <p>另有 JSON 列表接口 <code>/t/&lt;token&gt;/api/files</code>；
+      只支持单区间 Range，上传需带 Content-Length（浏览器都会带）。</p>
 
       <p class="note">关于二维码：LanBeam 不内置 QR 编码器（纯 Python 实现
       纠错与掩码既庞大又易错），改用文本链接兜底——在手机浏览器输入一次，
@@ -125,7 +129,7 @@ lanbeam ~/inbox --max-upload-mb 100  # 上传上限</code></pre>
   The token in the URL is the password — treat the link like one, and
   don't port-forward LanBeam to the internet.</p>
 
-  <footer>LanBeam · MIT © manwcismo · Python 3.10+ · zero dependencies</footer>
+  <footer>LanBeam · MIT © manwcismo · Python 3.10+ · zero dependencies · <a href="https://github.com/manwcismo/lanbeam">GitHub</a></footer>
 </div>
 </body>
 </html>

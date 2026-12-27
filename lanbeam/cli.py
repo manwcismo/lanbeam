@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from pathlib import Path
 
+from . import __version__
 from .server import create_server, detect_lan_ip, validate_token
 
 __all__ = ["main", "build_parser"]
@@ -19,7 +21,12 @@ def _token_arg(value: str) -> str:
 
 
 def _port_arg(value: str) -> int:
-    port = int(value)
+    try:
+        port = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"port must be an integer, got {value!r}"
+        ) from None
     if not 0 <= port <= 65535:
         raise argparse.ArgumentTypeError("port must be between 0 and 65535")
     return port
@@ -69,6 +76,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="maximum upload request size in MiB (default: 2048)",
     )
     parser.add_argument(
+        "--version", action="version", version=f"lanbeam {__version__}"
+    )
+    parser.add_argument(
         "--quiet",
         action="store_true",
         help="do not log requests / 不打印请求日志",
@@ -90,8 +100,17 @@ def access_urls(host: str, port: int, token: str) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.max_upload_mb <= 0:
-        print("error: --max-upload-mb must be positive", file=sys.stderr)
+    max_upload_bytes = (
+        int(args.max_upload_mb * 1024 * 1024)
+        if math.isfinite(args.max_upload_mb)
+        else 0
+    )
+    if max_upload_bytes < 1:
+        print(
+            "error: --max-upload-mb must be a positive number "
+            "(at least 1 byte)",
+            file=sys.stderr,
+        )
         return 2
     directory = Path(args.directory).expanduser()
     try:
@@ -101,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
             port=args.port,
             token=args.token,
             readonly=args.readonly,
-            max_upload_bytes=int(args.max_upload_mb * 1024 * 1024),
+            max_upload_bytes=max_upload_bytes,
             quiet=args.quiet,
         )
     except (ValueError, OSError) as exc:

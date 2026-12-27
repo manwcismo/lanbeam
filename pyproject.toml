@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "manwcismo" }]
+dependencies = []
 keywords = ["lan", "file-sharing", "http", "upload", "download"]
 classifiers = [
     "License :: OSI Approved :: MIT License",
@@ -21,7 +22,8 @@ classifiers = [
 lanbeam = "lanbeam.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/manwcismo/lanbeam"
+Homepage = "https://manwcismo.github.io/lanbeam/"
+Repository = "https://github.com/manwcismo/lanbeam"
 
 [tool.setuptools.packages.find]
 include = ["lanbeam*"]
